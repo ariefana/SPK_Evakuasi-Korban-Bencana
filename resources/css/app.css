@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Leaflet Map styles fix */
+.leaflet-container {
+    font-family: inherit;
+}
+
+/* Print CSS */
+@media print {
+    .no-print {
+        display: none !important;
+    }
+    .print-card {
+        border: none !important;
+        box-shadow: none !important;
+        background: transparent !important;
+        padding: 0 !important;
+    }
+    body {
+        background-color: white !important;
+        color: black !important;
+    }
+}
+
