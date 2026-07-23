@@ -1,51 +1,47 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { ref, computed, watch, onMounted } from 'vue';
+import axios from 'axios';
 import { 
     Calculator, 
     ChevronRight, 
     AlertTriangle, 
     CheckCircle, 
     ArrowRight,
-    HelpCircle,
     Info
 } from '@lucide/vue';
 
 const props = defineProps({
+    disasters: Array,
+    selectedDisasterId: Number,
     criteria: Array,
-    victims: Array,
+    pairs: Array,
+    topsisSteps: Object
 });
 
-// Mock Victims state
-const victimsList = ref([...props.victims]);
-const selectedDisasterId = ref(1);
-
-const currentVictims = computed(() => {
-    return victimsList.value.filter(v => v.disaster_id === selectedDisasterId.value);
+const currentDisaster = computed(() => {
+    return props.disasters.find(d => d.id === props.selectedDisasterId) || props.disasters[0];
 });
 
 // AHP State
-// Pairwise Comparisons
-// We have 7 criteria. So we have 21 unique pairs (C1-C2, C1-C3, ..., C6-C7)
-const pairs = ref([]);
-const criteriaCodes = computed(() => props.criteria.map(c => c.code));
+// Pairwise Comparisons local state initialized from loaded props
+const pairsList = ref([]);
 
 const initPairs = () => {
     const list = [];
-    const crits = props.criteria;
-    for (let i = 0; i < crits.length; i++) {
-        for (let j = i + 1; j < crits.length; j++) {
-            list.push({
-                c1: crits[i],
-                c2: crits[j],
-                // slider value from -8 to 8
-                // negative means c1 is more important, positive means c2 is more important, 0 means equal (1)
-                value: 0 
-            });
-        }
-    }
-    pairs.value = list;
+    props.pairs.forEach(p => {
+        const c1 = props.criteria.find(c => c.id === p.c1_id);
+        const c2 = props.criteria.find(c => c.id === p.c2_id);
+        list.push({
+            c1_id: p.c1_id,
+            c2_id: p.c2_id,
+            c1: c1,
+            c2: c2,
+            value: p.value
+        });
+    });
+    pairsList.value = list;
 };
 
 // Convert slider value to Saaty scale value
@@ -55,16 +51,15 @@ const getSaatyValue = (val) => {
     return 1 / (val + 1);
 };
 
-// Build AHP Matrix
+// Build AHP Matrix (Frontend reactive check)
 const ahpMatrix = computed(() => {
     const n = props.criteria.length;
     const matrix = Array(n).fill(0).map(() => Array(n).fill(1));
     
-    // Fill upper triangle and lower triangle reciprocals
     let pairIdx = 0;
     for (let i = 0; i < n; i++) {
         for (let j = i + 1; j < n; j++) {
-            const pair = pairs.value[pairIdx];
+            const pair = pairsList.value[pairIdx];
             if (pair) {
                 const saatyVal = getSaatyValue(pair.value);
                 matrix[i][j] = saatyVal;
@@ -76,12 +71,15 @@ const ahpMatrix = computed(() => {
     return matrix;
 });
 
-// AHP Calculations
+// AHP Calculations (Frontend reactive check)
 const ahpResults = computed(() => {
     const n = props.criteria.length;
+    if (pairsList.value.length === 0) {
+        return { isConsistent: false, weights: Array(n).fill(0), cr: 0, lambdaMax: 0, ci: 0 };
+    }
+    
     const matrix = ahpMatrix.value;
     
-    // Column sums
     const colSums = Array(n).fill(0);
     for (let j = 0; j < n; j++) {
         for (let i = 0; i < n; i++) {
@@ -89,7 +87,6 @@ const ahpResults = computed(() => {
         }
     }
     
-    // Normalized matrix & Row averages (Eigenvector/Weights)
     const normMatrix = Array(n).fill(0).map(() => Array(n).fill(0));
     const weights = Array(n).fill(0);
     for (let i = 0; i < n; i++) {
@@ -101,8 +98,6 @@ const ahpResults = computed(() => {
         weights[i] = rowSum / n;
     }
     
-    // Consistency check
-    // Vector MW = M * W
     const mw = Array(n).fill(0);
     for (let i = 0; i < n; i++) {
         for (let j = 0; j < n; j++) {
@@ -110,7 +105,6 @@ const ahpResults = computed(() => {
         }
     }
     
-    // lambda vector = MW / W
     const lambdas = Array(n).fill(0);
     let lambdaSum = 0;
     for (let i = 0; i < n; i++) {
@@ -120,14 +114,10 @@ const ahpResults = computed(() => {
     
     const lambdaMax = lambdaSum / n;
     const ci = (lambdaMax - n) / (n - 1);
-    
-    // RI for n=7 is 1.32
     const ri = 1.32;
     const cr = ci / ri;
     
     return {
-        colSums,
-        normMatrix,
         weights,
         lambdaMax,
         ci,
@@ -136,114 +126,34 @@ const ahpResults = computed(() => {
     };
 });
 
-// TOPSIS Calculations
-const topsisResults = computed(() => {
-    const victims = currentVictims.value;
-    const criteria = props.criteria;
-    const weights = ahpResults.value.weights;
-    
-    if (victims.length === 0) return null;
-    
-    // 1. Build Decision Matrix (X)
-    const m = victims.length;
-    const n = criteria.length;
-    const xMatrix = Array(m).fill(0).map(() => Array(n).fill(0));
-    
-    for (let i = 0; i < m; i++) {
-        for (let j = 0; j < n; j++) {
-            const critCode = criteria[j].code;
-            xMatrix[i][j] = victims[i].scores[critCode];
-        }
-    }
-    
-    // 2. Normalize Decision Matrix (R)
-    // Sum of squares for each column
-    const ss = Array(n).fill(0);
-    for (let j = 0; j < n; j++) {
-        for (let i = 0; i < m; i++) {
-            ss[j] += xMatrix[i][j] * xMatrix[i][j];
-        }
-    }
-    
-    const rMatrix = Array(m).fill(0).map(() => Array(n).fill(0));
-    for (let j = 0; j < n; j++) {
-        const denom = Math.sqrt(ss[j]);
-        for (let i = 0; i < m; i++) {
-            rMatrix[i][j] = denom === 0 ? 0 : xMatrix[i][j] / denom;
-        }
-    }
-    
-    // 3. Weighted Normalized Decision Matrix (Y)
-    const yMatrix = Array(m).fill(0).map(() => Array(n).fill(0));
-    for (let i = 0; i < m; i++) {
-        for (let j = 0; j < n; j++) {
-            yMatrix[i][j] = rMatrix[i][j] * weights[j];
-        }
-    }
-    
-    // 4. Determine Positive and Negative Ideal Solutions (A+ and A-)
-    const aPositive = Array(n).fill(0);
-    const aNegative = Array(n).fill(0);
-    
-    for (let j = 0; j < n; j++) {
-        const critType = criteria[j].type; // benefit or cost
-        const columnValues = [];
-        for (let i = 0; i < m; i++) {
-            columnValues.push(yMatrix[i][j]);
-        }
-        
-        if (critType === 'benefit') {
-            aPositive[j] = Math.max(...columnValues);
-            aNegative[j] = Math.min(...columnValues);
-        } else {
-            // Cost criteria (e.g. C5 Jarak: smaller distance is better)
-            aPositive[j] = Math.min(...columnValues);
-            aNegative[j] = Math.max(...columnValues);
-        }
-    }
-    
-    // 5. Calculate Separation Measures (D+ and D-)
-    const dPositive = Array(m).fill(0);
-    const dNegative = Array(m).fill(0);
-    for (let i = 0; i < m; i++) {
-        let sumPos = 0;
-        let sumNeg = 0;
-        for (let j = 0; j < n; j++) {
-            sumPos += Math.pow(yMatrix[i][j] - aPositive[j], 2);
-            sumNeg += Math.pow(yMatrix[i][j] - aNegative[j], 2);
-        }
-        dPositive[i] = Math.sqrt(sumPos);
-        dNegative[i] = Math.sqrt(sumNeg);
-    }
-    
-    // 6. Calculate Preference Values (V) and Rank
-    const rankings = [];
-    for (let i = 0; i < m; i++) {
-        const denom = dPositive[i] + dNegative[i];
-        const v = denom === 0 ? 0 : dNegative[i] / denom;
-        rankings.push({
-            victim: victims[i],
-            dPos: dPositive[i],
-            dNeg: dNegative[i],
-            v: v
-        });
-    }
-    
-    // Sort by V descending
-    rankings.sort((a, b) => b.v - a.v);
-    
-    return {
-        xMatrix,
-        rMatrix,
-        yMatrix,
-        aPositive,
-        aNegative,
-        rankings
-    };
-});
+const saveAhpWeights = () => {
+    const simplifiedPairs = pairsList.value.map(p => ({
+        c1_id: p.c1_id,
+        c2_id: p.c2_id,
+        value: p.value
+    }));
 
-// UI Wizard Tab State
-const activeTab = ref('ahp'); // 'ahp', 'topsis', 'results'
+    axios.post(route('spk.ahp-weights'), { pairs: simplifiedPairs })
+        .then(response => {
+            if (response.data.success) {
+                alert('Bobot kriteria AHP berhasil disimpan secara global di database!');
+                // Reload the page to recalculate TOPSIS steps based on new weights
+                router.reload();
+            } else {
+                alert(response.data.error);
+            }
+        })
+        .catch(err => {
+            alert('Gagal menyimpan bobot kriteria. Cek koneksi Anda.');
+        });
+};
+
+const changeDisaster = (id) => {
+    router.get(route('spk.calculate'), { disaster_id: id });
+};
+
+// Wizard Tab State
+const activeTab = ref('ahp');
 
 onMounted(() => {
     initPairs();
@@ -255,6 +165,27 @@ onMounted(() => {
 
     <AuthenticatedLayout>
         <template #header-title>Kalkulasi Prioritas SPK</template>
+
+        <!-- Disaster Selector (Tabs Style) -->
+        <div class="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap gap-2 mb-8">
+            <button 
+                v-for="disaster in disasters" 
+                :key="disaster.id"
+                @click="changeDisaster(disaster.id)"
+                class="flex items-center space-x-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition"
+                :class="selectedDisasterId === disaster.id 
+                    ? 'bg-blue-600 text-white shadow-sm shadow-blue-100' 
+                    : 'text-slate-600 hover:bg-slate-50'"
+            >
+                <span>{{ disaster.name }}</span>
+                <span class="px-2 py-0.5 text-xs rounded-lg"
+                    :class="selectedDisasterId === disaster.id 
+                        ? 'bg-blue-700 text-blue-100' 
+                        : 'bg-slate-100 text-slate-500'">
+                    {{ disaster.victims_count }}
+                </span>
+            </button>
+        </div>
 
         <!-- Tab Headers -->
         <div class="border-b border-slate-200 mb-8">
@@ -270,7 +201,7 @@ onMounted(() => {
                 </button>
                 <button 
                     @click="activeTab = 'topsis'"
-                    :disabled="!ahpResults.isConsistent"
+                    :disabled="!topsisSteps"
                     class="py-4 px-1 border-b-2 font-bold text-sm transition disabled:opacity-50"
                     :class="activeTab === 'topsis' 
                         ? 'border-blue-500 text-blue-600' 
@@ -280,7 +211,7 @@ onMounted(() => {
                 </button>
                 <button 
                     @click="activeTab = 'results'"
-                    :disabled="!ahpResults.isConsistent"
+                    :disabled="!topsisSteps"
                     class="py-4 px-1 border-b-2 font-bold text-sm transition disabled:opacity-50"
                     :class="activeTab === 'results' 
                         ? 'border-blue-500 text-blue-600' 
@@ -293,7 +224,6 @@ onMounted(() => {
 
         <!-- TAB 1: AHP MATRIX COMPARISON -->
         <div v-if="activeTab === 'ahp'" class="space-y-8 animate-fadeIn">
-            <!-- Info Banner -->
             <div class="bg-blue-50 border border-blue-150 rounded-2xl p-5 flex items-start space-x-3 text-sm text-blue-700">
                 <Info class="h-5 w-5 text-blue-600 flex-shrink-0 mt-0.5" />
                 <div>
@@ -309,13 +239,13 @@ onMounted(() => {
                     <h3 class="font-bold text-slate-800 text-base border-b border-slate-100 pb-3">Perbandingan Berpasangan</h3>
                     
                     <div class="space-y-6 max-h-[500px] overflow-y-auto pr-2">
-                        <div v-for="(pair, index) in pairs" :key="index" class="p-4 bg-slate-50 rounded-xl border border-slate-150/60 space-y-3">
+                        <div v-for="(pair, index) in pairsList" :key="index" class="p-4 bg-slate-50 rounded-xl border border-slate-150/60 space-y-3">
                             <div class="flex items-center justify-between font-semibold text-xs text-slate-600">
-                                <span :class="pair.value < 0 ? 'text-blue-700 font-bold' : ''">{{ pair.c1.name }} ({{ pair.c1.code }})</span>
+                                <span :class="pair.value < 0 ? 'text-blue-700 font-bold' : ''">{{ pair.c1?.name }} ({{ pair.c1?.code }})</span>
                                 <span class="bg-white px-2 py-0.5 border rounded-lg text-slate-500">
-                                    {{ pair.value === 0 ? 'Sama Penting (1)' : (pair.value < 0 ? `${pair.c1.code} Penting (${Math.abs(pair.value)+1})` : `${pair.c2.code} Penting (${pair.value+1})`) }}
+                                    {{ pair.value === 0 ? 'Sama Penting (1)' : (pair.value < 0 ? `${pair.c1?.code} Penting (${Math.abs(pair.value)+1})` : `${pair.c2?.code} Penting (${pair.value+1})`) }}
                                 </span>
-                                <span :class="pair.value > 0 ? 'text-blue-700 font-bold' : ''">{{ pair.c2.name }} ({{ pair.c2.code }})</span>
+                                <span :class="pair.value > 0 ? 'text-blue-700 font-bold' : ''">{{ pair.c2?.name }} ({{ pair.c2?.code }})</span>
                             </div>
                             
                             <!-- Slider bar -->
@@ -384,9 +314,9 @@ onMounted(() => {
                             </div>
                         </div>
 
-                        <div class="pt-2 border-t" :class="ahpResults.isConsistent ? 'border-emerald-150' : 'border-rose-150'">
+                        <div class="pt-2 border-t font-sans" :class="ahpResults.isConsistent ? 'border-emerald-150' : 'border-rose-150'">
                             <p v-if="ahpResults.isConsistent" class="text-xs">
-                                Matriks memenuhi kriteria konsistensi (CR &lt; 0.1). Anda dapat lanjut ke perhitungan TOPSIS.
+                                Matriks memenuhi kriteria konsistensi (CR &lt; 0.1). Simpan bobot kriteria untuk memperbarui perhitungan TOPSIS.
                             </p>
                             <p v-else class="text-xs font-medium">
                                 Matriks tidak konsisten! Sesuaikan kembali perbandingan berpasangan agar CR &lt; 0.1.
@@ -395,11 +325,11 @@ onMounted(() => {
                         
                         <button 
                             v-if="ahpResults.isConsistent"
-                            @click="activeTab = 'topsis'"
-                            class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs flex items-center justify-center transition shadow-sm"
+                            @click="saveAhpWeights"
+                            class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs flex items-center justify-center transition shadow-sm"
                         >
-                            Lanjut ke TOPSIS
-                            <ChevronRight class="h-4 w-4 ml-1" />
+                            Simpan Bobot ke Database
+                            <CheckCircle class="h-4 w-4 ml-1.5" />
                         </button>
                     </div>
                 </div>
@@ -408,120 +338,119 @@ onMounted(() => {
 
         <!-- TAB 2: TOPSIS STEP BY STEP CALCULATIONS -->
         <div v-if="activeTab === 'topsis'" class="space-y-8 animate-fadeIn">
-            <!-- Step 1: Decision Matrix -->
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                <div class="px-6 py-5 border-b border-slate-100 bg-slate-50/50">
-                    <h3 class="font-bold text-slate-800 text-base">1. Matriks Keputusan Awal ($X$)</h3>
+            <div v-if="topsisSteps">
+                <!-- Step 1: Decision Matrix -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
+                    <div class="px-6 py-5 border-b border-slate-100 bg-slate-50/50">
+                        <h3 class="font-bold text-slate-800 text-base">1. Matriks Keputusan Awal ($X$)</h3>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-slate-100 text-sm">
+                            <thead>
+                                <tr class="bg-slate-50/40 font-bold text-slate-500 text-xs uppercase">
+                                    <th class="px-6 py-3 text-left">Nama Korban</th>
+                                    <th v-for="c in criteria" :key="c.code" class="px-6 py-3 text-center">
+                                        {{ c.code }} <span class="text-[10px] text-slate-400">({{ c.type === 'benefit' ? 'B' : 'C' }})</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 font-medium text-slate-700">
+                                <tr v-for="(v, vIdx) in topsisSteps.rankings" :key="v.victim.id">
+                                    <td class="px-6 py-4 whitespace-nowrap font-bold text-slate-800">{{ v.victim.name }}</td>
+                                    <td v-for="(c, cIdx) in criteria" :key="c.code" class="px-6 py-4 text-center font-mono">
+                                        {{ topsisSteps.xMatrix[vIdx][cIdx] }}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-slate-100 text-sm">
-                        <thead>
-                            <tr class="bg-slate-50/40 font-bold text-slate-500 text-xs uppercase">
-                                <th class="px-6 py-3 text-left">Nama Korban</th>
-                                <th v-for="c in criteria" :key="c.code" class="px-6 py-3 text-center">
-                                    {{ c.code }} <span class="text-[10px] text-slate-400">({{ c.type === 'benefit' ? 'B' : 'C' }})</span>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100 font-medium text-slate-700">
-                            <tr v-for="(v, vIdx) in currentVictims" :key="v.id">
-                                <td class="px-6 py-4 whitespace-nowrap font-bold text-slate-800">{{ v.name }}</td>
-                                <td v-for="(c, cIdx) in criteria" :key="c.code" class="px-6 py-4 text-center font-mono">
-                                    {{ topsisResults.xMatrix[vIdx][cIdx] }}
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
+
+                <!-- Step 2: Normalized Matrix -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
+                    <div class="px-6 py-5 border-b border-slate-100 bg-slate-50/50">
+                        <h3 class="font-bold text-slate-800 text-base">2. Matriks Ternormalisasi ($R$)</h3>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-slate-100 text-sm">
+                            <thead>
+                                <tr class="bg-slate-50/40 font-bold text-slate-500 text-xs uppercase">
+                                    <th class="px-6 py-3 text-left">Nama Korban</th>
+                                    <th v-for="c in criteria" :key="c.code" class="px-6 py-3 text-center">{{ c.code }}</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 font-medium text-slate-700 font-mono">
+                                <tr v-for="(v, vIdx) in topsisSteps.rankings" :key="v.victim.id">
+                                    <td class="px-6 py-4 whitespace-nowrap font-bold text-slate-800 font-sans">{{ v.victim.name }}</td>
+                                    <td v-for="(c, cIdx) in criteria" :key="c.code" class="px-6 py-4 text-center">
+                                        {{ topsisSteps.rMatrix[vIdx][cIdx].toFixed(4) }}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Step 3: Weighted Normalized Matrix -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
+                    <div class="px-6 py-5 border-b border-slate-100 bg-slate-50/50">
+                        <h3 class="font-bold text-slate-800 text-base">3. Matriks Terbobot ($Y$) dan Solusi Ideal ($A^+$ & $A^-$)</h3>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-slate-100 text-sm">
+                            <thead>
+                                <tr class="bg-slate-50/40 font-bold text-slate-500 text-xs uppercase">
+                                    <th class="px-6 py-3 text-left">Nama Korban / Solusi</th>
+                                    <th v-for="c in criteria" :key="c.code" class="px-6 py-3 text-center">{{ c.code }}</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 font-medium text-slate-700 font-mono">
+                                <tr v-for="(v, vIdx) in topsisSteps.rankings" :key="v.victim.id">
+                                    <td class="px-6 py-4 whitespace-nowrap font-bold text-slate-800 font-sans">{{ v.victim.name }}</td>
+                                    <td v-for="(c, cIdx) in criteria" :key="c.code" class="px-6 py-4 text-center">
+                                        {{ topsisSteps.yMatrix[vIdx][cIdx].toFixed(4) }}
+                                    </td>
+                                </tr>
+                                <!-- Positive Ideal A+ -->
+                                <tr class="bg-blue-50/50 font-bold text-blue-800">
+                                    <td class="px-6 py-4 whitespace-nowrap font-sans">Solusi Ideal Positif (A+)</td>
+                                    <td v-for="(val, cIdx) in topsisSteps.aPositive" :key="cIdx" class="px-6 py-4 text-center">
+                                        {{ val.toFixed(4) }}
+                                    </td>
+                                </tr>
+                                <!-- Negative Ideal A- -->
+                                <tr class="bg-red-50/50 font-bold text-red-800">
+                                    <td class="px-6 py-4 whitespace-nowrap font-sans">Solusi Ideal Negatif (A-)</td>
+                                    <td v-for="(val, cIdx) in topsisSteps.aNegative" :key="cIdx" class="px-6 py-4 text-center">
+                                        {{ val.toFixed(4) }}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="flex justify-end">
+                    <button 
+                        @click="activeTab = 'results'"
+                        class="py-3 px-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm flex items-center transition shadow-sm"
+                    >
+                        Lihat Hasil Perankingan
+                        <ArrowRight class="h-4 w-4 ml-1" />
+                    </button>
                 </div>
             </div>
-
-            <!-- Step 2: Normalized Matrix -->
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                <div class="px-6 py-5 border-b border-slate-100 bg-slate-50/50">
-                    <h3 class="font-bold text-slate-800 text-base">2. Matriks Ternormalisasi ($R$)</h3>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-slate-100 text-sm">
-                        <thead>
-                            <tr class="bg-slate-50/40 font-bold text-slate-500 text-xs uppercase">
-                                <th class="px-6 py-3 text-left">Nama Korban</th>
-                                <th v-for="c in criteria" :key="c.code" class="px-6 py-3 text-center">{{ c.code }}</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100 font-medium text-slate-700 font-mono">
-                            <tr v-for="(v, vIdx) in currentVictims" :key="v.id">
-                                <td class="px-6 py-4 whitespace-nowrap font-bold text-slate-800 font-sans">{{ v.name }}</td>
-                                <td v-for="(c, cIdx) in criteria" :key="c.code" class="px-6 py-4 text-center">
-                                    {{ topsisResults.rMatrix[vIdx][cIdx].toFixed(4) }}
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Step 3: Weighted Normalized Matrix -->
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                <div class="px-6 py-5 border-b border-slate-100 bg-slate-50/50">
-                    <h3 class="font-bold text-slate-800 text-base">3. Matriks Terbobot ($Y$) dan Solusi Ideal ($A^+$ & $A^-$)</h3>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-slate-100 text-sm">
-                        <thead>
-                            <tr class="bg-slate-50/40 font-bold text-slate-500 text-xs uppercase">
-                                <th class="px-6 py-3 text-left">Nama Korban / Solusi</th>
-                                <th v-for="c in criteria" :key="c.code" class="px-6 py-3 text-center">{{ c.code }}</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100 font-medium text-slate-700 font-mono">
-                            <tr v-for="(v, vIdx) in currentVictims" :key="v.id">
-                                <td class="px-6 py-4 whitespace-nowrap font-bold text-slate-800 font-sans">{{ v.name }}</td>
-                                <td v-for="(c, cIdx) in criteria" :key="c.code" class="px-6 py-4 text-center">
-                                    {{ topsisResults.yMatrix[vIdx][cIdx].toFixed(4) }}
-                                </td>
-                            </tr>
-                            <!-- Positive Ideal A+ -->
-                            <tr class="bg-blue-50/50 font-bold text-blue-800">
-                                <td class="px-6 py-4 whitespace-nowrap font-sans flex items-center">
-                                    Solusi Ideal Positif (A+)
-                                </td>
-                                <td v-for="(val, cIdx) in topsisResults.aPositive" :key="cIdx" class="px-6 py-4 text-center">
-                                    {{ val.toFixed(4) }}
-                                </td>
-                            </tr>
-                            <!-- Negative Ideal A- -->
-                            <tr class="bg-red-50/50 font-bold text-red-800">
-                                <td class="px-6 py-4 whitespace-nowrap font-sans flex items-center">
-                                    Solusi Ideal Negatif (A-)
-                                </td>
-                                <td v-for="(val, cIdx) in topsisResults.aNegative" :key="cIdx" class="px-6 py-4 text-center">
-                                    {{ val.toFixed(4) }}
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Action buttons -->
-            <div class="flex justify-end">
-                <button 
-                    @click="activeTab = 'results'"
-                    class="py-3 px-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm flex items-center transition shadow-sm"
-                >
-                    Lihat Hasil Akhir & Perankingan
-                    <ArrowRight class="h-4 w-4 ml-1" />
-                </button>
+            <div v-else class="text-center p-12 bg-white rounded-2xl border border-slate-200">
+                Data korban kosong. Silakan tambahkan korban terlebih dahulu di halaman Data Korban.
             </div>
         </div>
 
         <!-- TAB 3: FINAL RESULTS AND RANKING -->
         <div v-if="activeTab === 'results'" class="space-y-8 animate-fadeIn">
-            <!-- Final Ranking Table -->
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div v-if="topsisSteps" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                 <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                     <h3 class="font-bold text-slate-800 text-base">Hasil Perankingan Prioritas Korban</h3>
-                    <Link :href="route('spk.rankings')" class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl transition shadow-sm">
+                    <Link :href="route('spk.rankings', { disaster_id: selectedDisasterId })" class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl transition shadow-sm">
                         Buka Dashboard Peta Utama
                     </Link>
                 </div>
@@ -531,14 +460,14 @@ onMounted(() => {
                             <tr class="bg-slate-50/40 font-bold text-slate-500 text-xs uppercase">
                                 <th class="px-6 py-3.5 text-center w-20">Rank</th>
                                 <th class="px-6 py-3.5 text-left">Nama Korban</th>
-                                <th class="px-6 py-3.5 text-center font-mono">$D^+$ (Jarak Ideal Positif)</th>
-                                <th class="px-6 py-3.5 text-center font-mono">$D^-$ (Jarak Ideal Negatif)</th>
-                                <th class="px-6 py-3.5 text-center font-mono">Skor Preferensi ($V_i$)</th>
+                                <th class="px-6 py-3.5 text-center font-mono">D+ (Jarak Ideal Positif)</th>
+                                <th class="px-6 py-3.5 text-center font-mono">D- (Jarak Ideal Negatif)</th>
+                                <th class="px-6 py-3.5 text-center font-mono">Skor Preferensi (Vi)</th>
                                 <th class="px-6 py-3.5 text-center">Prioritas Evakuasi</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-slate-700 font-medium">
-                            <tr v-for="(rank, idx) in topsisResults.rankings" :key="rank.victim.id" class="hover:bg-slate-50 transition">
+                            <tr v-for="(rank, idx) in topsisSteps.rankings" :key="rank.victim.id" class="hover:bg-slate-50 transition">
                                 <td class="px-6 py-4 text-center whitespace-nowrap">
                                     <span class="inline-flex items-center justify-center h-7 w-7 rounded-full font-bold text-xs" 
                                         :class="idx === 0 
@@ -566,6 +495,9 @@ onMounted(() => {
                         </tbody>
                     </table>
                 </div>
+            </div>
+            <div v-else class="text-center p-12 bg-white rounded-2xl border border-slate-200">
+                Data korban kosong. Silakan tambahkan korban terlebih dahulu.
             </div>
         </div>
     </AuthenticatedLayout>

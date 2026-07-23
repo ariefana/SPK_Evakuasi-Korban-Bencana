@@ -1,7 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head } from '@inertiajs/vue3';
-import { ref, computed, onMounted, nextTick } from 'vue';
+import { Head, useForm, router } from '@inertiajs/vue3';
+import { ref, computed, onMounted, nextTick, watch } from 'vue';
 import L from 'leaflet';
 
 // Fix Leaflet marker icon issue in Vite
@@ -17,35 +17,30 @@ import {
     MapPin, 
     X, 
     AlertCircle, 
-    ChevronRight,
     List,
-    Map as MapIcon,
-    HardHat
+    Map as MapIcon
 } from '@lucide/vue';
 
 const props = defineProps({
     disasters: Array,
+    selectedDisasterId: Number,
     victims: Array,
     criteria: Array,
 });
-
-// Reactivity for mock CRUD
-const items = ref([...props.victims]);
-const disastersList = ref([...props.disasters]);
-const selectedDisasterId = ref(1); // Default to Banjir Bandang Imogiri
 
 const searchQuery = ref('');
 const showModal = ref(false);
 const isEditing = ref(false);
 const editingId = ref(null);
 
-// Form State
-const form = ref({
+// Inertia Form State
+const form = useForm({
+    disaster_id: props.selectedDisasterId,
     name: '',
     age: 30,
     gender: 'Laki-laki',
-    lat: -7.8890,
-    lng: 110.3280,
+    lat: -7.8875,
+    lng: 110.3271,
     status: 'Menunggu',
     scores: {
         C1: 50,
@@ -65,17 +60,14 @@ let listMap = null;
 let listMarkersLayer = null;
 
 const currentDisaster = computed(() => {
-    return disastersList.value.find(d => d.id === selectedDisasterId.value) || disastersList.value[0];
+    return props.disasters.find(d => d.id === props.selectedDisasterId) || props.disasters[0];
 });
 
 const filteredVictims = computed(() => {
-    let result = items.value.filter(v => v.disaster_id === selectedDisasterId.value);
-    if (searchQuery.value) {
-        result = result.filter(v => 
-            v.name.toLowerCase().includes(searchQuery.value.toLowerCase())
-        );
-    }
-    return result;
+    if (!searchQuery.value) return props.victims;
+    return props.victims.filter(v => 
+        v.name.toLowerCase().includes(searchQuery.value.toLowerCase())
+    );
 });
 
 // Setup default marker icons
@@ -95,31 +87,27 @@ const initFormMap = () => {
             formMap.remove();
         }
         
-        // Center of map near Bantul
-        formMap = L.map('form-map').setView([form.value.lat, form.value.lng], 14);
+        formMap = L.map('form-map').setView([form.lat, form.lng], 14);
         
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '&copy; OpenStreetMap contributors'
         }).addTo(formMap);
 
-        formMarker = L.marker([form.value.lat, form.value.lng], { draggable: true }).addTo(formMap);
+        formMarker = L.marker([form.lat, form.lng], { draggable: true }).addTo(formMap);
 
-        // Update coordinate input when marker is dragged
         formMarker.on('dragend', (e) => {
             const position = formMarker.getLatLng();
-            form.value.lat = parseFloat(position.lat.toFixed(6));
-            form.value.lng = parseFloat(position.lng.toFixed(6));
+            form.lat = parseFloat(position.lat.toFixed(6));
+            form.lng = parseFloat(position.lng.toFixed(6));
         });
 
-        // Update marker when map is clicked
         formMap.on('click', (e) => {
             const position = e.latlng;
             formMarker.setLatLng(position);
-            form.value.lat = parseFloat(position.lat.toFixed(6));
-            form.value.lng = parseFloat(position.lng.toFixed(6));
+            form.lat = parseFloat(position.lat.toFixed(6));
+            form.lng = parseFloat(position.lng.toFixed(6));
         });
         
-        // Trigger map resize fix
         setTimeout(() => {
             formMap.invalidateSize();
         }, 100);
@@ -133,7 +121,6 @@ const initListMap = () => {
             listMap.remove();
         }
 
-        // Center on default disaster area coordinates
         const defaultCenter = [-7.8875, 110.3271];
         listMap = L.map('list-map').setView(defaultCenter, 13);
 
@@ -150,7 +137,7 @@ const updateListMapMarkers = () => {
     if (!listMarkersLayer) return;
     listMarkersLayer.clearLayers();
 
-    const currentVictims = filteredVictims.value;
+    const currentVictims = props.victims;
     if (currentVictims.length > 0) {
         const bounds = [];
         currentVictims.forEach(v => {
@@ -169,25 +156,31 @@ const updateListMapMarkers = () => {
     }
 };
 
+// Re-draw map markers when victims list changes from backend
+watch(() => props.victims, () => {
+    updateListMapMarkers();
+}, { deep: true });
+
 const openAddModal = () => {
     isEditing.value = false;
     editingId.value = null;
-    form.value = {
-        name: '',
-        age: 30,
-        gender: 'Laki-laki',
-        lat: -7.8875,
-        lng: 110.3271,
-        status: 'Menunggu',
-        scores: {
-            C1: 50,
-            C2: 50,
-            C3: 50,
-            C4: 50,
-            C5: 1.0,
-            C6: 50,
-            C7: 50
-        }
+    form.clearErrors();
+    form.reset();
+    form.disaster_id = props.selectedDisasterId;
+    form.name = '';
+    form.age = 30;
+    form.gender = 'Laki-laki';
+    form.lat = -7.8875;
+    form.lng = 110.3271;
+    form.status = 'Menunggu';
+    form.scores = {
+        C1: 50,
+        C2: 50,
+        C3: 50,
+        C4: 50,
+        C5: 1.0,
+        C6: 50,
+        C7: 50
     };
     showModal.value = true;
     initFormMap();
@@ -196,68 +189,48 @@ const openAddModal = () => {
 const openEditModal = (victim) => {
     isEditing.value = true;
     editingId.value = victim.id;
-    form.value = JSON.parse(JSON.stringify(victim)); // deep clone
+    form.clearErrors();
+    
+    // Copy properties to form
+    form.disaster_id = victim.disaster_id;
+    form.name = victim.name;
+    form.age = victim.age;
+    form.gender = victim.gender;
+    form.lat = victim.lat;
+    form.lng = victim.lng;
+    form.status = victim.status;
+    form.scores = { ...victim.scores };
+    
     showModal.value = true;
     initFormMap();
 };
 
 const saveVictim = () => {
-    if (!form.value.name) {
-        alert('Nama korban wajib diisi!');
-        return;
-    }
-
     if (isEditing.value) {
-        const index = items.value.findIndex(v => v.id === editingId.value);
-        if (index !== -1) {
-            items.value[index] = {
-                ...items.value[index],
-                ...form.value
-            };
-        }
+        form.put(route('victims.update', editingId.value), {
+            onSuccess: () => {
+                showModal.value = false;
+                form.reset();
+            }
+        });
     } else {
-        const newId = items.value.length ? Math.max(...items.value.map(v => v.id)) + 1 : 1;
-        items.value.push({
-            id: newId,
-            disaster_id: selectedDisasterId.value,
-            ...form.value
+        form.post(route('victims.store'), {
+            onSuccess: () => {
+                showModal.value = false;
+                form.reset();
+            }
         });
     }
-
-    // Recalculate victims count for disaster
-    const disasterIdx = disastersList.value.findIndex(d => d.id === selectedDisasterId.value);
-    if (disasterIdx !== -1) {
-        disastersList.value[disasterIdx].victims_count = items.value.filter(v => v.disaster_id === selectedDisasterId.value).length;
-    }
-
-    showModal.value = false;
-    // Update map markers
-    setTimeout(() => {
-        updateListMapMarkers();
-    }, 100);
 };
 
 const deleteVictim = (id) => {
     if (confirm('Apakah Anda yakin ingin menghapus data korban ini?')) {
-        items.value = items.value.filter(v => v.id !== id);
-        
-        // Recalculate victims count
-        const disasterIdx = disastersList.value.findIndex(d => d.id === selectedDisasterId.value);
-        if (disasterIdx !== -1) {
-            disastersList.value[disasterIdx].victims_count = items.value.filter(v => v.disaster_id === selectedDisasterId.value).length;
-        }
-
-        setTimeout(() => {
-            updateListMapMarkers();
-        }, 100);
+        router.delete(route('victims.destroy', id));
     }
 };
 
 const changeDisaster = (id) => {
-    selectedDisasterId.value = id;
-    nextTick(() => {
-        updateListMapMarkers();
-    });
+    router.get(route('victims.index'), { disaster_id: id }, { preserveState: true });
 };
 
 onMounted(() => {
@@ -284,7 +257,7 @@ const getStatusClass = (status) => {
         <!-- Disaster Selector (Tabs Style) -->
         <div class="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap gap-2 mb-8">
             <button 
-                v-for="disaster in disastersList" 
+                v-for="disaster in disasters" 
                 :key="disaster.id"
                 @click="changeDisaster(disaster.id)"
                 class="flex items-center space-x-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition"
@@ -357,7 +330,6 @@ const getStatusClass = (status) => {
                                         {{ victim.age }} Thn / {{ victim.gender }}
                                     </td>
                                     <td class="px-6 py-4">
-                                        <!-- Mini tag grid for scores -->
                                         <div class="flex flex-wrap gap-1 max-w-[240px]">
                                             <span v-for="(val, ccode) in victim.scores" :key="ccode" class="px-1.5 py-0.5 bg-slate-50 border border-slate-200 text-[10px] rounded font-mono text-slate-600" :title="criteria.find(c => c.code === ccode)?.name">
                                                 <strong>{{ ccode }}</strong>:{{ val }}{{ ccode === 'C5' ? 'km' : '' }}
@@ -433,6 +405,7 @@ const getStatusClass = (status) => {
                                     class="block w-full border-slate-200 focus:border-blue-500 focus:ring-blue-500 rounded-xl shadow-sm text-sm"
                                     required
                                 />
+                                <p v-if="form.errors.name" class="text-rose-500 text-xs mt-1">{{ form.errors.name }}</p>
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1">Status Evakuasi</label>
@@ -455,6 +428,7 @@ const getStatusClass = (status) => {
                                     v-model.number="form.age"
                                     class="block w-full border-slate-200 focus:border-blue-500 focus:ring-blue-500 rounded-xl shadow-sm text-sm"
                                 />
+                                <p v-if="form.errors.age" class="text-rose-500 text-xs mt-1">{{ form.errors.age }}</p>
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1">Jenis Kelamin</label>
@@ -571,7 +545,8 @@ const getStatusClass = (status) => {
                     </button>
                     <button 
                         @click="saveVictim"
-                        class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition shadow-sm"
+                        :disabled="form.processing"
+                        class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition shadow-sm disabled:opacity-50"
                     >
                         {{ isEditing ? 'Simpan Perubahan' : 'Tambahkan Korban' }}
                     </button>

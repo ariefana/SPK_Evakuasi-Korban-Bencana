@@ -1,6 +1,6 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head } from '@inertiajs/vue3';
+import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
 import { 
     Plus, 
@@ -9,8 +9,6 @@ import {
     MapPin, 
     Trash2, 
     Edit, 
-    ShieldAlert, 
-    CheckCircle,
     X,
     AlertCircle
 } from '@lucide/vue';
@@ -19,14 +17,13 @@ const props = defineProps({
     disasters: Array,
 });
 
-// Reactivity for mock CRUD
-const items = ref([...props.disasters]);
 const searchQuery = ref('');
 const showModal = ref(false);
 const isEditing = ref(false);
 const editingId = ref(null);
 
-const form = ref({
+// Inertia Form Helper
+const form = useForm({
     name: '',
     location: '',
     date: new Date().toISOString().split('T')[0],
@@ -34,8 +31,8 @@ const form = ref({
 });
 
 const filteredDisasters = computed(() => {
-    if (!searchQuery.value) return items.value;
-    return items.value.filter(item => 
+    if (!searchQuery.value) return props.disasters;
+    return props.disasters.filter(item => 
         item.name.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
         item.location.toLowerCase().includes(searchQuery.value.toLowerCase())
     );
@@ -44,50 +41,51 @@ const filteredDisasters = computed(() => {
 const openAddModal = () => {
     isEditing.value = false;
     editingId.value = null;
-    form.value = {
-        name: '',
-        location: '',
-        date: new Date().toISOString().split('T')[0],
-        status: 'Aktif'
-    };
+    form.clearErrors();
+    form.reset();
+    form.name = '';
+    form.location = '';
+    form.date = new Date().toISOString().split('T')[0];
+    form.status = 'Aktif';
     showModal.value = true;
 };
 
 const openEditModal = (disaster) => {
     isEditing.value = true;
     editingId.value = disaster.id;
-    form.value = { ...disaster };
+    form.clearErrors();
+    form.name = disaster.name;
+    form.location = disaster.location;
+    form.date = disaster.date;
+    form.status = disaster.status;
     showModal.value = true;
 };
 
 const saveDisaster = () => {
-    if (!form.value.name || !form.value.location) {
-        alert('Nama bencana dan lokasi wajib diisi!');
-        return;
-    }
-
     if (isEditing.value) {
-        const index = items.value.findIndex(d => d.id === editingId.value);
-        if (index !== -1) {
-            items.value[index] = {
-                ...items.value[index],
-                ...form.value
-            };
-        }
+        form.put(route('disasters.update', editingId.value), {
+            onSuccess: () => {
+                showModal.value = false;
+                form.reset();
+            }
+        });
     } else {
-        const newId = items.value.length ? Math.max(...items.value.map(d => d.id)) + 1 : 1;
-        items.value.push({
-            id: newId,
-            ...form.value,
-            victims_count: 0
+        form.post(route('disasters.store'), {
+            onSuccess: () => {
+                showModal.value = false;
+                form.reset();
+            }
         });
     }
-    showModal.value = false;
 };
 
 const deleteDisaster = (id) => {
     if (confirm('Apakah Anda yakin ingin menghapus kejadian bencana ini?')) {
-        items.value = items.value.filter(d => d.id !== id);
+        router.delete(route('disasters.destroy', id), {
+            onError: (errors) => {
+                alert(errors.error || 'Gagal menghapus bencana.');
+            }
+        });
     }
 };
 </script>
@@ -179,7 +177,7 @@ const deleteDisaster = (id) => {
                 <!-- Footer action -->
                 <div class="bg-slate-50 border-t border-slate-100 px-6 py-4 flex items-center justify-between">
                     <span class="text-xs text-slate-400">ID Bencana: #{{ disaster.id }}</span>
-                    <Link :href="route('victims.index')" class="text-xs font-bold text-blue-600 hover:text-blue-700">
+                    <Link :href="route('victims.index', { disaster_id: disaster.id })" class="text-xs font-bold text-blue-600 hover:text-blue-700">
                         Kelola Korban &rarr;
                     </Link>
                 </div>
@@ -227,6 +225,7 @@ const deleteDisaster = (id) => {
                             class="block w-full border-slate-200 focus:border-blue-500 focus:ring-blue-500 rounded-xl shadow-sm text-sm"
                             required
                         />
+                        <p v-if="form.errors.name" class="text-rose-500 text-xs mt-1">{{ form.errors.name }}</p>
                     </div>
 
                     <div>
@@ -238,6 +237,7 @@ const deleteDisaster = (id) => {
                             class="block w-full border-slate-200 focus:border-blue-500 focus:ring-blue-500 rounded-xl shadow-sm text-sm"
                             required
                         />
+                        <p v-if="form.errors.location" class="text-rose-500 text-xs mt-1">{{ form.errors.location }}</p>
                     </div>
 
                     <div class="grid grid-cols-2 gap-4">
@@ -249,6 +249,7 @@ const deleteDisaster = (id) => {
                                 class="block w-full border-slate-200 focus:border-blue-500 focus:ring-blue-500 rounded-xl shadow-sm text-sm"
                                 required
                             />
+                            <p v-if="form.errors.date" class="text-rose-500 text-xs mt-1">{{ form.errors.date }}</p>
                         </div>
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Status Keaktifan</label>
@@ -273,7 +274,8 @@ const deleteDisaster = (id) => {
                     </button>
                     <button 
                         @click="saveDisaster"
-                        class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition shadow-sm"
+                        :disabled="form.processing"
+                        class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition shadow-sm disabled:opacity-50"
                     >
                         {{ isEditing ? 'Simpan Perubahan' : 'Tambahkan' }}
                     </button>

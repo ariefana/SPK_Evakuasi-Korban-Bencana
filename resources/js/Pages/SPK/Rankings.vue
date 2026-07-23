@@ -1,123 +1,25 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
-import { ref, computed, onMounted, nextTick } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { ref, computed, onMounted, nextTick, watch } from 'vue';
 import L from 'leaflet';
 
 import { 
     Printer, 
     MapPin, 
-    Users, 
-    Check, 
-    Activity, 
-    FileText,
-    TrendingUp,
-    HardHat
+    X,
+    AlertCircle
 } from '@lucide/vue';
 
 const props = defineProps({
+    disasters: Array,
+    selectedDisasterId: Number,
+    rankings: Array,
     criteria: Array,
-    victims: Array,
 });
 
-const victimsList = ref([...props.victims]);
-const selectedDisasterId = ref(1);
-
-const currentVictims = computed(() => {
-    return victimsList.value.filter(v => v.disaster_id === selectedDisasterId.value);
-});
-
-// Default weights for instant TOPSIS calculation
-const defaultWeights = [0.30, 0.15, 0.20, 0.10, 0.15, 0.06, 0.04]; // C1 to C7
-
-// Live TOPSIS calculation
-const topsisRankings = computed(() => {
-    const victims = currentVictims.value;
-    const criteria = props.criteria;
-    const weights = defaultWeights;
-    
-    if (victims.length === 0) return [];
-    
-    const m = victims.length;
-    const n = criteria.length;
-    const xMatrix = Array(m).fill(0).map(() => Array(n).fill(0));
-    
-    for (let i = 0; i < m; i++) {
-        for (let j = 0; j < n; j++) {
-            const critCode = criteria[j].code;
-            xMatrix[i][j] = victims[i].scores[critCode];
-        }
-    }
-    
-    const ss = Array(n).fill(0);
-    for (let j = 0; j < n; j++) {
-        for (let i = 0; i < m; i++) {
-            ss[j] += xMatrix[i][j] * xMatrix[i][j];
-        }
-    }
-    
-    const rMatrix = Array(m).fill(0).map(() => Array(n).fill(0));
-    for (let j = 0; j < n; j++) {
-        const denom = Math.sqrt(ss[j]);
-        for (let i = 0; i < m; i++) {
-            rMatrix[i][j] = denom === 0 ? 0 : xMatrix[i][j] / denom;
-        }
-    }
-    
-    const yMatrix = Array(m).fill(0).map(() => Array(n).fill(0));
-    for (let i = 0; i < m; i++) {
-        for (let j = 0; j < n; j++) {
-            yMatrix[i][j] = rMatrix[i][j] * weights[j];
-        }
-    }
-    
-    const aPositive = Array(n).fill(0);
-    const aNegative = Array(n).fill(0);
-    
-    for (let j = 0; j < n; j++) {
-        const critType = criteria[j].type;
-        const columnValues = [];
-        for (let i = 0; i < m; i++) {
-            columnValues.push(yMatrix[i][j]);
-        }
-        
-        if (critType === 'benefit') {
-            aPositive[j] = Math.max(...columnValues);
-            aNegative[j] = Math.min(...columnValues);
-        } else {
-            aPositive[j] = Math.min(...columnValues);
-            aNegative[j] = Math.max(...columnValues);
-        }
-    }
-    
-    const dPositive = Array(m).fill(0);
-    const dNegative = Array(m).fill(0);
-    for (let i = 0; i < m; i++) {
-        let sumPos = 0;
-        let sumNeg = 0;
-        for (let j = 0; j < n; j++) {
-            sumPos += Math.pow(yMatrix[i][j] - aPositive[j], 2);
-            sumNeg += Math.pow(yMatrix[i][j] - aNegative[j], 2);
-        }
-        dPositive[i] = Math.sqrt(sumPos);
-        dNegative[i] = Math.sqrt(sumNeg);
-    }
-    
-    const rankings = [];
-    for (let i = 0; i < m; i++) {
-        const denom = dPositive[i] + dNegative[i];
-        const v = denom === 0 ? 0 : dNegative[i] / denom;
-        rankings.push({
-            victim: victims[i],
-            dPos: dPositive[i],
-            dNeg: dNegative[i],
-            v: v
-        });
-    }
-    
-    // Sort descending
-    rankings.sort((a, b) => b.v - a.v);
-    return rankings;
+const currentDisaster = computed(() => {
+    return props.disasters.find(d => d.id === props.selectedDisasterId) || props.disasters[0];
 });
 
 // Map management
@@ -168,7 +70,7 @@ const drawMarkers = () => {
     if (!markersLayer) return;
     markersLayer.clearLayers();
     
-    const rankings = topsisRankings.value;
+    const rankings = props.rankings;
     if (rankings.length > 0) {
         const bounds = [];
         rankings.forEach((r, idx) => {
@@ -204,6 +106,14 @@ const printReport = () => {
     window.print();
 };
 
+const changeDisaster = (id) => {
+    router.get(route('spk.rankings'), { disaster_id: id });
+};
+
+watch(() => props.rankings, () => {
+    drawMarkers();
+}, { deep: true });
+
 onMounted(() => {
     initMap();
 });
@@ -214,6 +124,27 @@ onMounted(() => {
 
     <AuthenticatedLayout>
         <template #header-title>Hasil & Peta Prioritas Evakuasi</template>
+
+        <!-- Disaster Selector (Tabs Style) (Hidden in print) -->
+        <div class="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap gap-2 mb-8 no-print">
+            <button 
+                v-for="disaster in disasters" 
+                :key="disaster.id"
+                @click="changeDisaster(disaster.id)"
+                class="flex items-center space-x-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition"
+                :class="selectedDisasterId === disaster.id 
+                    ? 'bg-blue-600 text-white shadow-sm shadow-blue-100' 
+                    : 'text-slate-600 hover:bg-slate-50'"
+            >
+                <span>{{ disaster.name }}</span>
+                <span class="px-2 py-0.5 text-xs rounded-lg"
+                    :class="selectedDisasterId === disaster.id 
+                        ? 'bg-blue-700 text-blue-100' 
+                        : 'bg-slate-100 text-slate-500'">
+                    {{ disaster.victims_count }}
+                </span>
+            </button>
+        </div>
 
         <!-- Main actions (Hidden in print) -->
         <div class="flex items-center justify-between gap-4 mb-6 no-print">
@@ -231,16 +162,17 @@ onMounted(() => {
         <div class="hidden print:block mb-8 text-center space-y-2 border-b-2 border-slate-900 pb-4">
             <h1 class="text-2xl font-bold uppercase tracking-wide">Laporan Prioritas Evakuasi Korban Bencana</h1>
             <p class="text-sm font-medium text-slate-600">Hasil Analisis Keputusan Sistem Menggunakan Metode AHP-TOPSIS</p>
+            <p class="text-xs text-slate-400">Kejadian Bencana: {{ currentDisaster?.name }}</p>
             <p class="text-xs text-slate-400">Dicetak pada: {{ new Date().toLocaleString('id-ID') }}</p>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <!-- Left: Table Output (Takes 2 cols on screen, full on print) -->
+        <div v-if="rankings.length > 0" class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Left: Table Output -->
             <div class="lg:col-span-2 space-y-6 print-card lg:print:col-span-3">
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden print:border-none">
                     <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 print:bg-white print:border-none print:px-0">
                         <h3 class="font-bold text-slate-800 text-base">
-                            Tabel Urutan Prioritas Penyelamatan
+                            Tabel Urutan Prioritas Penyelamatan ({{ currentDisaster?.name }})
                         </h3>
                     </div>
                     
@@ -256,7 +188,7 @@ onMounted(() => {
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-700 font-medium bg-white">
-                                <tr v-for="(rank, idx) in topsisRankings" :key="rank.victim.id">
+                                <tr v-for="(rank, idx) in rankings" :key="rank.victim.id">
                                     <td class="px-6 py-4 text-center whitespace-nowrap">
                                         <span class="inline-flex items-center justify-center h-8 w-8 rounded-full font-bold text-sm border"
                                             :class="idx === 0 
@@ -311,6 +243,16 @@ onMounted(() => {
                     </div>
                 </div>
             </div>
+        </div>
+
+        <div v-else class="text-center p-12 bg-white rounded-2xl border border-slate-200">
+            <div class="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-slate-50 text-slate-400 mb-4 border border-slate-100">
+                <AlertCircle class="h-6 w-6" />
+            </div>
+            <h3 class="text-base font-bold text-slate-800">Tidak ada data prioritas</h3>
+            <p class="text-sm text-slate-500 mt-1">
+                Data korban untuk bencana ini masih kosong. Silakan input korban terlebih dahulu.
+            </p>
         </div>
     </AuthenticatedLayout>
 </template>
