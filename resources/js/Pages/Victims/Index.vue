@@ -299,6 +299,7 @@ const getStatusClass = (status) => {
                             
                             <!-- Add Button -->
                             <button 
+                                v-if="$page.props.auth.user.role === 'petugas'"
                                 @click="openAddModal"
                                 class="inline-flex items-center px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition"
                             >
@@ -317,7 +318,7 @@ const getStatusClass = (status) => {
                                     <th scope="col" class="px-6 py-3.5 text-left text-xs font-bold text-slate-400 uppercase">Profil</th>
                                     <th scope="col" class="px-6 py-3.5 text-left text-xs font-bold text-slate-400 uppercase">Skor Kriteria (C1-C7)</th>
                                     <th scope="col" class="px-6 py-3.5 text-center text-xs font-bold text-slate-400 uppercase">Status</th>
-                                    <th scope="col" class="px-6 py-3.5 text-center text-xs font-bold text-slate-400 uppercase">Aksi</th>
+                                    <th v-if="$page.props.auth.user.role === 'petugas'" scope="col" class="px-6 py-3.5 text-center text-xs font-bold text-slate-400 uppercase">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 bg-white">
@@ -341,7 +342,7 @@ const getStatusClass = (status) => {
                                             {{ victim.status }}
                                         </span>
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-center text-xs space-x-1">
+                                    <td v-if="$page.props.auth.user.role === 'petugas'" class="px-6 py-4 whitespace-nowrap text-center text-xs space-x-1">
                                         <button @click="openEditModal(victim)" class="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-slate-50 rounded-lg transition" title="Edit">
                                             <Edit class="h-4 w-4" />
                                         </button>
@@ -351,7 +352,7 @@ const getStatusClass = (status) => {
                                     </td>
                                 </tr>
                                 <tr v-if="!filteredVictims.length">
-                                    <td colspan="5" class="px-6 py-12 text-center text-sm text-slate-400">
+                                    <td :colspan="$page.props.auth.user.role === 'petugas' ? 5 : 4" class="px-6 py-12 text-center text-sm text-slate-400">
                                         Belum ada data korban untuk kejadian bencana ini.
                                     </td>
                                 </tr>

@@ -4,7 +4,7 @@ import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { Head, useForm } from '@inertiajs/vue3';
-import { ShieldAlert, User, Lock, ArrowRight, ShieldCheck, HardHat } from '@lucide/vue';
+import { ShieldAlert, User, Lock, ArrowRight, ShieldCheck, HatGlasses } from '@lucide/vue';
 
 defineProps({
     canResetPassword: {
@@ -46,8 +46,8 @@ const fastLogin = (role) => {
         <div class="w-full max-w-lg space-y-8">
             <!-- Brand & Heading -->
             <div class="text-center">
-                <div class="inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 shadow-sm border border-blue-100 mb-4">
-                    <ShieldAlert class="h-9 w-9" />
+                <div class="inline-flex h-24 w-24 items-center justify-center rounded-3xl overflow-hidden shadow-md border border-slate-150 mb-4 bg-white">
+                    <img src="/images/logo.jpg" alt="SPK Evakuasi Logo" class="h-full w-full object-cover" />
                 </div>
                 <h2 class="text-3xl font-extrabold tracking-tight text-slate-900">
                     SPK Prioritas Evakuasi
@@ -159,7 +159,7 @@ const fastLogin = (role) => {
                             <p class="text-sm font-bold text-slate-700 group-hover:text-emerald-700">Petugas Evakuasi</p>
                         </div>
                         <div class="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:bg-emerald-100">
-                            <HardHat class="h-5 w-5" />
+                            <HatGlasses class="h-5 w-5" />
                         </div>
                     </button>
                 </div>

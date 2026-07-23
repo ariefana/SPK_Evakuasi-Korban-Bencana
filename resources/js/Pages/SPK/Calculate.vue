@@ -224,12 +224,20 @@ onMounted(() => {
 
         <!-- TAB 1: AHP MATRIX COMPARISON -->
         <div v-if="activeTab === 'ahp'" class="space-y-8 animate-fadeIn">
-            <div class="bg-blue-50 border border-blue-150 rounded-2xl p-5 flex items-start space-x-3 text-sm text-blue-700">
+            <div v-if="$page.props.auth.user.role === 'admin'" class="bg-blue-50 border border-blue-150 rounded-2xl p-5 flex items-start space-x-3 text-sm text-blue-700">
                 <Info class="h-5 w-5 text-blue-600 flex-shrink-0 mt-0.5" />
                 <div>
                     <strong class="font-bold block mb-1">Panduan Pengisian AHP:</strong>
                     Tentukan perbandingan kepentingan relatif antarkriteria evakuasi korban bencana. Geser slider ke arah kriteria yang dinilai lebih penting. 
                     Konsistensi matriks akan dihitung secara real-time di bagian kanan bawah. Rasio Konsistensi (CR) harus kurang dari 0.10 untuk dinyatakan valid.
+                </div>
+            </div>
+
+            <div v-else class="bg-amber-50 border border-amber-150 rounded-2xl p-5 flex items-start space-x-3 text-sm text-amber-700">
+                <AlertTriangle class="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                <div>
+                    <strong class="font-bold block mb-1">Mode Lihat Saja (Read-Only):</strong>
+                    Anda masuk sebagai Petugas Lapangan. Anda hanya dapat melihat matriks pembobotan kriteria AHP saat ini. Hanya Administrator yang dapat mengubah perbandingan berpasangan dan menyimpan bobot baru ke database.
                 </div>
             </div>
 
@@ -256,7 +264,8 @@ onMounted(() => {
                                     v-model.number="pair.value" 
                                     min="-8" 
                                     max="8" 
-                                    class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600" 
+                                    :disabled="$page.props.auth.user.role !== 'admin'"
+                                    class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600 disabled:opacity-50" 
                                 />
                                 <span class="text-[10px] text-slate-400 font-bold">9</span>
                             </div>
@@ -324,12 +333,21 @@ onMounted(() => {
                         </div>
                         
                         <button 
-                            v-if="ahpResults.isConsistent"
+                            v-if="ahpResults.isConsistent && $page.props.auth.user.role === 'admin'"
                             @click="saveAhpWeights"
-                            class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs flex items-center justify-center transition shadow-sm"
+                            class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs flex items-center justify-center transition shadow-sm mb-2"
                         >
                             Simpan Bobot ke Database
                             <CheckCircle class="h-4 w-4 ml-1.5" />
+                        </button>
+
+                        <button 
+                            v-if="ahpResults.isConsistent"
+                            @click="activeTab = 'topsis'"
+                            class="w-full py-2.5 px-4 bg-slate-700 hover:bg-slate-800 text-white font-semibold rounded-xl text-xs flex items-center justify-center transition shadow-sm"
+                        >
+                            Lanjut ke Perhitungan TOPSIS
+                            <ChevronRight class="h-4 w-4 ml-1.5" />
                         </button>
                     </div>
                 </div>
@@ -342,7 +360,7 @@ onMounted(() => {
                 <!-- Step 1: Decision Matrix -->
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
                     <div class="px-6 py-5 border-b border-slate-100 bg-slate-50/50">
-                        <h3 class="font-bold text-slate-800 text-base">1. Matriks Keputusan Awal ($X$)</h3>
+                        <h3 class="font-bold text-slate-800 text-base">1. Matriks Keputusan Awal <i>X<sub>ij</sub></i></h3>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="min-w-full divide-y divide-slate-100 text-sm">
@@ -369,7 +387,7 @@ onMounted(() => {
                 <!-- Step 2: Normalized Matrix -->
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
                     <div class="px-6 py-5 border-b border-slate-100 bg-slate-50/50">
-                        <h3 class="font-bold text-slate-800 text-base">2. Matriks Ternormalisasi ($R$)</h3>
+                        <h3 class="font-bold text-slate-800 text-base">2. Matriks Ternormalisasi <i>R<sub>ij</sub></i></h3>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="min-w-full divide-y divide-slate-100 text-sm">
@@ -394,7 +412,7 @@ onMounted(() => {
                 <!-- Step 3: Weighted Normalized Matrix -->
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
                     <div class="px-6 py-5 border-b border-slate-100 bg-slate-50/50">
-                        <h3 class="font-bold text-slate-800 text-base">3. Matriks Terbobot ($Y$) dan Solusi Ideal ($A^+$ & $A^-$)</h3>
+                        <h3 class="font-bold text-slate-800 text-base">3. Matriks Terbobot <i>V<sub>ij</sub></i> dan Solusi Ideal (A+ & A-)</h3>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="min-w-full divide-y divide-slate-100 text-sm">

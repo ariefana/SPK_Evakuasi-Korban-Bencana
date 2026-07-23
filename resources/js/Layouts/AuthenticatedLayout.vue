@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { 
     LayoutDashboard, 
@@ -29,6 +29,15 @@ const navItems = [
     { name: 'Peta & Ranking', routeName: 'spk.rankings', icon: Map },
 ];
 
+const visibleNavItems = computed(() => {
+    return navItems.filter(item => {
+        if (item.routeName === 'disasters.index') {
+            return user.role === 'admin';
+        }
+        return true;
+    });
+});
+
 const logout = () => {
     router.post(route('logout'));
 };
@@ -41,8 +50,8 @@ const logout = () => {
             <div class="flex flex-col flex-grow pt-5 pb-4 overflow-y-auto">
                 <!-- Logo Brand -->
                 <div class="flex items-center flex-shrink-0 px-6 space-x-3 mb-6">
-                    <div class="h-9 w-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-200">
-                        <Activity class="h-5 w-5" />
+                    <div class="h-10 w-10 rounded-xl overflow-hidden shadow-sm border border-slate-100 bg-white flex-shrink-0">
+                        <img src="/images/logo.jpg" alt="SPK Evakuasi Logo" class="h-full w-full object-cover" />
                     </div>
                     <span class="text-lg font-bold text-slate-800 tracking-tight">SPK Evakuasi</span>
                 </div>
@@ -50,7 +59,7 @@ const logout = () => {
                 <!-- Navigation -->
                 <nav class="mt-4 flex-1 px-4 space-y-1">
                     <Link
-                        v-for="item in navItems"
+                        v-for="item in visibleNavItems"
                         :key="item.name"
                         :href="route(item.routeName)"
                         :class="[
@@ -89,8 +98,8 @@ const logout = () => {
         <div class="md:hidden flex flex-col w-full bg-white border-b border-slate-200 fixed top-0 left-0 right-0 z-30 h-16">
             <div class="flex items-center justify-between px-4 h-full">
                 <div class="flex items-center space-x-3">
-                    <div class="h-8 w-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-md">
-                        <Activity class="h-4 w-4" />
+                    <div class="h-9 w-9 rounded-lg overflow-hidden shadow-sm border border-slate-150 bg-white flex-shrink-0">
+                        <img src="/images/logo.jpg" alt="SPK Evakuasi Logo" class="h-full w-full object-cover" />
                     </div>
                     <span class="text-base font-bold text-slate-800">SPK Evakuasi</span>
                 </div>
@@ -112,10 +121,10 @@ const logout = () => {
         >
             <div class="bg-white px-4 py-4 space-y-1 shadow-xl border-b border-slate-200" @click.stop>
                 <Link
-                    v-for="item in navItems"
+                    v-for="item in visibleNavItems"
                     :key="item.name"
                     :href="route(item.routeName)"
-                    @click="isMobileMenuOpen = false"
+                    @click="isMobileMenuOpen = false;"
                     :class="[
                         route().current(item.routeName)
                             ? 'bg-blue-50 text-blue-700 font-semibold'

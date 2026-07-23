@@ -64,6 +64,10 @@ class EvakuasiController extends Controller
     // ==========================================
     public function disasters()
     {
+        if (auth()->user()->role !== 'admin') {
+            return redirect()->route('dashboard')->withErrors(['error' => 'Hanya Administrator yang memiliki akses ke halaman ini.']);
+        }
+
         return Inertia::render('Disasters/Index', [
             'disasters' => Disaster::withCount('victims')->get(),
         ]);
@@ -71,6 +75,10 @@ class EvakuasiController extends Controller
 
     public function storeDisaster(Request $request)
     {
+        if (auth()->user()->role !== 'admin') {
+            return abort(403, 'Aksi ini hanya diperbolehkan untuk Administrator.');
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'location' => 'required|string|max:255',
@@ -84,6 +92,10 @@ class EvakuasiController extends Controller
 
     public function updateDisaster(Request $request, $id)
     {
+        if (auth()->user()->role !== 'admin') {
+            return abort(403, 'Aksi ini hanya diperbolehkan untuk Administrator.');
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'location' => 'required|string|max:255',
@@ -98,6 +110,10 @@ class EvakuasiController extends Controller
 
     public function destroyDisaster($id)
     {
+        if (auth()->user()->role !== 'admin') {
+            return abort(403, 'Aksi ini hanya diperbolehkan untuk Administrator.');
+        }
+
         $disaster = Disaster::findOrFail($id);
         try {
             $disaster->delete();
@@ -152,6 +168,10 @@ class EvakuasiController extends Controller
 
     public function storeVictim(Request $request)
     {
+        if (auth()->user()->role !== 'petugas') {
+            return abort(403, 'Aksi ini hanya diperbolehkan untuk Petugas Lapangan.');
+        }
+
         $validated = $request->validate([
             'disaster_id' => 'required|exists:disasters,id',
             'name' => 'required|string|max:255',
@@ -189,6 +209,10 @@ class EvakuasiController extends Controller
 
     public function updateVictim(Request $request, $id)
     {
+        if (auth()->user()->role !== 'petugas') {
+            return abort(403, 'Aksi ini hanya diperbolehkan untuk Petugas Lapangan.');
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'age' => 'required|integer|min:0',
@@ -225,6 +249,10 @@ class EvakuasiController extends Controller
 
     public function destroyVictim($id)
     {
+        if (auth()->user()->role !== 'petugas') {
+            return abort(403, 'Aksi ini hanya diperbolehkan untuk Petugas Lapangan.');
+        }
+
         $victim = Victim::findOrFail($id);
         $victim->delete();
         return redirect()->back()->with('success', 'Data korban berhasil dihapus.');
@@ -299,6 +327,13 @@ class EvakuasiController extends Controller
 
     public function saveAhpWeights(Request $request)
     {
+        if (auth()->user()->role !== 'admin') {
+            return response()->json([
+                'success' => false,
+                'error' => 'Aksi ditolak! Hanya Administrator yang dapat mengubah bobot kriteria.'
+            ], 403);
+        }
+
         $validated = $request->validate([
             'pairs' => 'required|array'
         ]);
