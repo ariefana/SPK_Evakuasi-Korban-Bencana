@@ -1,58 +1,102 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SPK Penentuan Prioritas Evakuasi Korban Bencana (AHP - TOPSIS)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Sistem Pendukung Keputusan (SPK) berbasis web untuk menentukan prioritas evakuasi korban bencana secara dinamis menggunakan gabungan metode **Analytical Hierarchy Process (AHP)** untuk pembobotan kriteria dan **TOPSIS** untuk perangkingan tingkat kegawatan korban.
 
-## About Laravel
+Aplikasi ini dibangun menggunakan arsitektur **Single Page Application (SPA)** modern dengan kombinasi teknologi **Laravel 11**, **Vue 3 (Composition API)**, **Inertia.js**, **Tailwind CSS**, dan peta interaktif **Leaflet.js**.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## 🛠️ Fitur Utama
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+1.  **Dashboard Reaktif**: Statistik korban (Total Korban, Menunggu, Proses, Selesai) secara riil beserta diagram donat (*donut chart*) reaktif berbasis SVG.
+2.  **Manajemen Kejadian Bencana**: CRUD riwayat bencana alam dengan pengamanan *restricted delete* (bencana tidak dapat dihapus jika masih memiliki data korban terdaftar).
+3.  **Manajemen Data Korban & Pemetaan GIS**: Penginputan profil korban beserta penentuan lokasi GPS melalui marker *drag-and-drop* pada peta Leaflet.js (OpenStreetMap) dan pengisian 7 kriteria SPK.
+4.  **Kalkulator Pembobotan AHP**: Penentuan kepentingan antar kriteria dengan slider interaktif (skala Saaty 1-9) dilengkapi pendeteksi otomatis rasio konsistensi (*Consistency Ratio* / CR). Bobot hanya dapat disimpan jika $CR < 0.10$.
+5.  **Visualisasi Langkah TOPSIS**: Transparansi perhitungan matematis di frontend yang menampilkan tabel matriks keputusan awal ($X_{ij}$), matriks normalisasi ($R_{ij}$), matriks terbobot ($V_{ij}$), dan pencarian solusi ideal positif/negatif.
+6.  **Peta Hasil Perangkingan & Cetak Laporan**: Marker visual korban pada peta dengan skala warna kedaruratan (Merah: Tinggi/Kritis, Kuning: Sedang, Hijau: Rendah) beserta tombol cetak laporan PDF instan berformat A4 bersih.
+7.  **Pembatasan Hak Akses (RBAC)**: Pemisahan tegas wewenang antara akun **Administrator** (kelola bencana & bobot AHP) dan **Petugas Lapangan** (kelola korban, peta koordinat, dan cetak PDF).
 
-## Learning Laravel
+---
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## 📋 Prasyarat Sistem
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+Sebelum menjalankan aplikasi, pastikan komputer Anda telah terinstal:
+*   PHP >= 8.2 (disarankan menggunakan Laragon atau XAMPP terbaru)
+*   Composer
+*   Node.js (versi LTS) & NPM
+*   MySQL / MariaDB Server
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+---
 
-## Agentic Development
+## 🚀 Panduan Instalasi & Menjalankan Aplikasi
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+Ikuti langkah-daskah di bawah ini untuk menjalankan projek di server lokal Anda:
 
+### 1. Clone Repositori
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+git clone https://github.com/USERNAME/spk_uas.git
+cd spk_uas
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+### 2. Instal Dependensi
+Instal pustaka backend (PHP) dan frontend (Node.js):
+```bash
+# Instal dependensi PHP Laravel
+composer install
 
-## Contributing
+# Instal dependensi JavaScript Vue/Vite
+npm install
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+### 3. Konfigurasi Environment (`.env`)
+Salin berkas `.env.example` menjadi `.env`:
+```bash
+cp .env.example .env
+```
+Buka berkas `.env` dan sesuaikan koneksi database Anda (biasanya port `3306` dengan user `root` tanpa password):
+```env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=spk_database
+DB_USERNAME=root
+DB_PASSWORD=
+```
 
-## Code of Conduct
+### 4. Generate Application Key
+```bash
+php artisan key:generate
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+### 5. Inisialisasi Database (Migrasi & Seeder)
+Buat database baru bernama `spk_database` di server MySQL lokal Anda (melalui phpMyAdmin, HeidiSQL, dll). Setelah itu, jalankan migrasi tabel beserta data awal (*seeder*):
+```bash
+php artisan migrate:fresh --seed
+```
+*Perintah di atas akan otomatis membuat akun pengujian, data bencana awal, 7 kriteria default (C1-C7), data korban simulator area Bantul, dan matriks AHP berpasangan.*
 
-## Security Vulnerabilities
+### 6. Kompilasi Aset Frontend
+Jalankan server kompilasi aset Vite (untuk masa pengembangan):
+```bash
+npm run dev
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+### 7. Jalankan Server Laravel
+Buka terminal baru di folder yang sama dan jalankan server lokal PHP:
+```bash
+php artisan serve
+```
+Aplikasi kini dapat diakses melalui browser di alamat: **[http://127.0.0.1:8000](http://127.0.0.1:8000)**
 
-## License
+---
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## 🔑 Akun Akses Pengujian (Quick Login)
+
+Halaman login telah dilengkapi fitur tombol masuk cepat. Kredensial akun pengujian default adalah sebagai berikut:
+
+*   **Administrator (Admin)**
+    *   **Email**: `admin@evakuasi.id`
+    *   **Password**: `password`
+*   **Petugas Lapangan (Petugas)**
+    *   **Email**: `petugas@evakuasi.id`
+    *   **Password**: `password`
