@@ -373,10 +373,10 @@ onMounted(() => {
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 font-medium text-slate-700">
-                                <tr v-for="(v, vIdx) in topsisSteps.rankings" :key="v.victim.id">
+                                <tr v-for="v in topsisSteps.rankings" :key="v.victim.id">
                                     <td class="px-6 py-4 whitespace-nowrap font-bold text-slate-800">{{ v.victim.name }}</td>
                                     <td v-for="(c, cIdx) in criteria" :key="c.code" class="px-6 py-4 text-center font-mono">
-                                        {{ topsisSteps.xMatrix[vIdx][cIdx] }}
+                                        {{ v.xRow[cIdx] }}
                                     </td>
                                 </tr>
                             </tbody>
@@ -398,10 +398,10 @@ onMounted(() => {
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 font-medium text-slate-700 font-mono">
-                                <tr v-for="(v, vIdx) in topsisSteps.rankings" :key="v.victim.id">
+                                <tr v-for="v in topsisSteps.rankings" :key="v.victim.id">
                                     <td class="px-6 py-4 whitespace-nowrap font-bold text-slate-800 font-sans">{{ v.victim.name }}</td>
                                     <td v-for="(c, cIdx) in criteria" :key="c.code" class="px-6 py-4 text-center">
-                                        {{ topsisSteps.rMatrix[vIdx][cIdx].toFixed(4) }}
+                                        {{ v.rRow[cIdx].toFixed(4) }}
                                     </td>
                                 </tr>
                             </tbody>
@@ -423,10 +423,10 @@ onMounted(() => {
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 font-medium text-slate-700 font-mono">
-                                <tr v-for="(v, vIdx) in topsisSteps.rankings" :key="v.victim.id">
+                                <tr v-for="v in topsisSteps.rankings" :key="v.victim.id">
                                     <td class="px-6 py-4 whitespace-nowrap font-bold text-slate-800 font-sans">{{ v.victim.name }}</td>
                                     <td v-for="(c, cIdx) in criteria" :key="c.code" class="px-6 py-4 text-center">
-                                        {{ topsisSteps.yMatrix[vIdx][cIdx].toFixed(4) }}
+                                        {{ v.yRow[cIdx].toFixed(4) }}
                                     </td>
                                 </tr>
                                 <!-- Positive Ideal A+ -->

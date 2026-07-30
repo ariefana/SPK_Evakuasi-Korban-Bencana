@@ -695,6 +695,9 @@ class EvakuasiController extends Controller
                     'age' => $victims[$i]->age,
                     'gender' => $victims[$i]->gender,
                 ],
+                'xRow' => $xMatrix[$i],
+                'rRow' => $rMatrix[$i],
+                'yRow' => $yMatrix[$i],
                 'dPos' => $dPositive[$i],
                 'dNeg' => $dNegative[$i],
                 'v' => $v
